@@ -14,11 +14,15 @@ project(Kroom3BFG-GameSDK
 option(FORCE_COLOR_OUTPUT "Always produce ANSI-colored output (GNU/Clang only)." OFF)
 option(COMPILE_COMMANDS "Generate compile_commands.json" OFF)
 option(USE_PRECOMPILED_HEADERS "Use precompiled headers during build" ON)
-option(USE_VULKAN "Use Vulkan instead of OpenGL" OFF)
 option(ONATIVE "Optimize for the host CPU" OFF)
 option(WINDOWS10 "Build for Windows 10" ON)
 option(REPRODUCIBLE_BUILD "Replace __DATE__ and __TIME__ by hardcoded values for reproducible builds." OFF)
 set(MOD_FOLDER "mod_example" CACHE STRING "Name of our mod")
+set(SIMD_LEVEL "sse2" CACHE STRING "x86 instruction set level the whole engine is compiled for: sse2, sse3, sse4.1, avx or avx2.")
+set_property(CACHE SIMD_LEVEL PROPERTY STRINGS sse2 sse3 sse4.1 avx avx2)
+
+# Some FetchContent dependencies do not explicitly sets SHARED or STATIC, so we force them to be static to avoid linking issues with shared libraries.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Force static libraries" FORCE)
 
 include(CPUDefine)
 
@@ -52,8 +56,8 @@ if (FORCE_COLOR_OUTPUT)
 		add_compile_options(-fdiagnostics-color=always)
 	elseif(CMAKE_C_COMPILER_ID MATCHES "Clang")
 		add_compile_options(-fcolor-diagnostics)
-	endif ()
-endif ()
+	endif()
+endif()
 
 macro(SET_FORCED_OPTION option value)
 	set(${option} ${value} CACHE INTERNAL "" FORCE)
@@ -297,13 +301,45 @@ add_definitions(-DID_PC)
 
 if (USE_INTRINSICS_SSE)
 	add_definitions(-DUSE_INTRINSICS_SSE)
+
+	string(TOLOWER "${SIMD_LEVEL}" simd_level)
+	set(simd_flags)
+	if(simd_level STREQUAL "sse2")
+		set(id_simd_base_level 0)
+	elseif(simd_level STREQUAL "sse3")
+		set(id_simd_base_level 1)
+		set(simd_flags -msse3)
+	elseif(simd_level STREQUAL "sse4.1" OR simd_level STREQUAL "sse41")
+		set(id_simd_base_level 2)
+		set(simd_flags -msse4.1)
+	elseif(simd_level STREQUAL "avx")
+		set(id_simd_base_level 3)
+		set(simd_flags -mavx)
+		set(simd_flags_msvc /arch:AVX)
+	elseif(simd_level STREQUAL "avx2")
+		set(id_simd_base_level 4)
+		set(simd_flags -mavx2 -mfma)
+		set(simd_flags_msvc /arch:AVX2)
+	else()
+		message(FATAL_ERROR "SIMD_LEVEL must be one of sse2, sse3, sse4.1 (or sse41), avx, avx2 (got '${SIMD_LEVEL}')")
+	endif()
+
+	if(ONATIVE AND NOT CMAKE_CROSSCOMPILING)
+		# -march=native means the compiler will pick the best one.
+		message(STATUS "SIMD level: whatever -march=native enables (ONATIVE)")
+	else()
+		add_definitions(-DID_SIMD_BASE_LEVEL=${id_simd_base_level})
+		if(MSVC AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+			# MSVC has no switch for SSE3 / SSE4.1
+			add_compile_options(${simd_flags_msvc})
+		else()
+			add_compile_options(${simd_flags})
+		endif()
+		message(STATUS "SIMD level: ${simd_level} (the SIMD processors are picked at runtime up to AVX2)")
+	endif()
 endif()
 
-if(USE_VULKAN)
-	add_definitions(-DUSE_VULKAN)
-else()
-	add_definitions(-DGLEW_STATIC)
-endif()
+include_directories(extern/glad/include)
 
 ##################### Dependencies ###########################
 

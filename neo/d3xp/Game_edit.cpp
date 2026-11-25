@@ -677,6 +677,10 @@ static bool ReadEditFileInto( const char* baseName, idEditFileData& out )
 				{
 					entIndex = 0;   // worldspawn is always entity 0 in the base map
 				}
+				else if( isAdd )
+				{
+					entIndex = -1;
+				}
 				else if( sscanf( entTok.c_str(), "entity %d", &entIndex ) != 1 )
 				{
 					idLib::Warning( "%s: bad reference '%s', skipping block", __FUNCTION__, entTok.c_str() );
@@ -796,7 +800,7 @@ static void WriteEditFileFrom( const char* baseName, const idEditFileData& data 
 	idFile* f = fileSystem->OpenFileWrite( fileName, "fs_basepath" );
 	if( f == NULL )
 	{
-		idLib::Warning( __FUNCTION__ ": couldn't write %s", fileName.c_str() );
+		idLib::Warning( "%s: couldn't write %s", __FUNCTION__, fileName.c_str() );
 		return;
 	}
 
